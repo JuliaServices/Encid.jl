@@ -15,7 +15,8 @@ primitive type UID64 512 end
 
 Primitive identifier types of 16, 32, 64, 128, 192, 256, and 512 bits respectively
 (the name suffix is the size in bytes). Calling a type with no arguments produces a
-random identifier, e.g. `UID8()`. Use [`string`](@ref Base.string) to render one as a
+random identifier, e.g. `UID8()`. Pass an `AbstractRNG` as in `UID8(rng)` to choose
+the random number generator. Use [`string`](@ref Base.string) to render one as a
 Base58 string and [`parse`](@ref Base.parse) / [`tryparse`](@ref Base.tryparse) to read
 it back. Identifiers of the same type support `==`, `isless`/`sort`, and `hash`; they
 are not numbers and support no arithmetic.
@@ -24,14 +25,13 @@ UID2, UID4, UID8, UID16, UID24, UID32, UID64
 
 const PrimitiveUID = Union{UID2, UID4, UID8, UID16, UID24, UID32, UID64}
 
-# Constructor functions for each primitive type: random identifiers
-UID2() = reinterpret(UID2, rand(UInt16))
-UID4() = reinterpret(UID4, rand(UInt32))
-UID8() = reinterpret(UID8, rand(UInt64))
-UID16() = reinterpret(UID16, rand(UInt128))
-UID24() = reinterpret(UID24, (rand(UInt64), rand(UInt64), rand(UInt64)))
-UID32() = reinterpret(UID32, (rand(UInt128), rand(UInt128)))
-UID64() = reinterpret(UID64, (rand(UInt128), rand(UInt128), rand(UInt128), rand(UInt128)))
+UID2(rng::AbstractRNG = Random.default_rng()) = reinterpret(UID2, rand(rng, UInt16))
+UID4(rng::AbstractRNG = Random.default_rng()) = reinterpret(UID4, rand(rng, UInt32))
+UID8(rng::AbstractRNG = Random.default_rng()) = reinterpret(UID8, rand(rng, UInt64))
+UID16(rng::AbstractRNG = Random.default_rng()) = reinterpret(UID16, rand(rng, UInt128))
+UID24(rng::AbstractRNG = Random.default_rng()) = reinterpret(UID24, ntuple(_ -> rand(rng, UInt64), 3))
+UID32(rng::AbstractRNG = Random.default_rng()) = reinterpret(UID32, ntuple(_ -> rand(rng, UInt128), 2))
+UID64(rng::AbstractRNG = Random.default_rng()) = reinterpret(UID64, ntuple(_ -> rand(rng, UInt128), 4))
 
 # Convert from integers
 UID2(x::UInt16) = reinterpret(UID2, x)

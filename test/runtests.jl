@@ -1,4 +1,4 @@
-using Test, Aqua, Encid
+using Test, Aqua, Encid, Random
 
 @enum Color RED GREEN BLUE
 @enum Temp::Int8 COLD = -5 MILD = 0 HOT = 42
@@ -353,6 +353,58 @@ end
     # multi-word uid types fall through to the generic constructor
     w = UID(UID24, "abc")
     @test w[1] == "abc"
+end
+
+@testset "GMP-free Base58 equivalence and RNG constructors" begin
+    function ref_base58_encode(input::AbstractVector{UInt8})
+        isempty(input) && return ""
+        zc = 0
+        while zc < length(input) && input[zc + 1] == 0x00
+            zc += 1
+        end
+        num = BigInt(0)
+        for b in input
+            num = num * 256 + b
+        end
+        num == 0 && return "1"^zc
+        s = ""
+        while num > 0
+            num, r = divrem(num, 58)
+            s = Encid.Base58.ALPHABET[r + 1] * s
+        end
+        return ("1"^zc) * s
+    end
+
+    rng = MersenneTwister(0x5eeda11)
+    for n in (0, 1, 2, 4, 8, 15, 16, 17, 24, 32, 64, 100)
+        for sample in (
+            zeros(UInt8, n),
+            fill(0xff, n),
+            rand(rng, UInt8, n),
+            n >= 3 ? vcat(UInt8[0x00, 0x00], rand(rng, UInt8, n - 2)) : UInt8[],
+        )
+            encoded = Encid.Base58.encode(sample)
+            @test encoded == ref_base58_encode(sample)
+            @test Encid.Base58.decode(encoded) == sample
+        end
+    end
+    @test Encid.Base58.encode(@view UInt8[3, 0, 7, 1][2:2:4]) == "12"
+    @test Encid.Base58.decode(SubString("X112Y", 2, 4)) == UInt8[0, 0, 1]
+    @test_throws ArgumentError Encid.Base58.decode(String(UInt8[0xff]))
+    @test_throws ArgumentError Encid.Base58.decode("11!abc")
+    @test_throws ArgumentError Encid.Base58.decode("11é")
+    @test_throws ArgumentError Encid.Base58.decode("0OIl")
+
+    # Deterministic and CSPRNG constructors for every primitive UID size
+    for T in (UID2, UID4, UID8, UID16, UID24, UID32, UID64)
+        a = T(MersenneTwister(1234))
+        b = T(MersenneTwister(1234))
+        @test a == b
+        @test parse(T, string(a)) == a
+        c = T(RandomDevice())
+        @test c isa T
+        @test parse(T, string(c)) == c
+    end
 end
 
 @testset "Aqua" begin

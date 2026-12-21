@@ -3,13 +3,19 @@
 # behavior too. Compiled by test/trim_compile_tests.jl with `juliac --trim=safe`
 # and an error budget of zero, then executed.
 using Encid
+using Random
 
-# base58 leading-zero padding (the repeat(::String, n) fix): leading zero bytes
-# must become leading '1's, and the round trip must be exact
+# Each leading zero byte must become a leading '1'.
 function _assert_base58()::Nothing
     Encid.Base58.encode(UInt8[0x00, 0x00, 0x01]) == "112" || error("base58 leading zeros")
     Encid.Base58.encode(UInt8[0x00, 0x00, 0x00]) == "111" || error("base58 all zeros")
-    for bytes in (UInt8[0x00, 0x00, 0x01], UInt8[0x00, 0xff, 0x00, 0x2a], UInt8[0x2a])
+    for bytes in (
+        UInt8[0x00, 0x00, 0x01],
+        UInt8[0x00, 0xff, 0x00, 0x2a],
+        UInt8[0x2a],
+        fill(0xff, 16),
+        fill(0xab, 32),
+    )
         Encid.Base58.decode(Encid.Base58.encode(bytes)) == bytes || error("base58 roundtrip")
     end
     return nothing
@@ -21,6 +27,10 @@ function _assert_primitive_uids()::Nothing
     UInt64(UID8(UInt64(42))) == UInt64(42) || error("UID8 word roundtrip")
     r = UID8()
     length(string(r)) > 0 || error("UID8 random string")
+    csprng_id = UID16(RandomDevice())
+    parse(UID16, string(csprng_id)) == csprng_id || error("UID16 RandomDevice roundtrip")
+    u64 = UID64(RandomDevice())
+    parse(UID64, string(u64)) == u64 || error("UID64 RandomDevice roundtrip")
     bits_required(1000) == 10 || error("bits_required")
     bitsize(UID8) == 64 || error("bitsize")
     Encid.decode_value(Int, Encid.encode_value(42, 16), 16) == 42 || error("encode/decode_value")
