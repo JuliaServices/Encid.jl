@@ -24,14 +24,22 @@ UID2, UID4, UID8, UID16, UID24, UID32, UID64
 
 const PrimitiveUID = Union{UID2, UID4, UID8, UID16, UID24, UID32, UID64}
 
-# Constructor functions for each primitive type: random identifiers
-UID2() = reinterpret(UID2, rand(UInt16))
-UID4() = reinterpret(UID4, rand(UInt32))
-UID8() = reinterpret(UID8, rand(UInt64))
-UID16() = reinterpret(UID16, rand(UInt128))
-UID24() = reinterpret(UID24, (rand(UInt64), rand(UInt64), rand(UInt64)))
-UID32() = reinterpret(UID32, (rand(UInt128), rand(UInt128)))
-UID64() = reinterpret(UID64, (rand(UInt128), rand(UInt128), rand(UInt128), rand(UInt128)))
+# Constructor functions for each primitive type: random identifiers (with optional RNG)
+UID2(rng::AbstractRNG) = reinterpret(UID2, rand(rng, UInt16))
+UID4(rng::AbstractRNG) = reinterpret(UID4, rand(rng, UInt32))
+UID8(rng::AbstractRNG) = reinterpret(UID8, rand(rng, UInt64))
+UID16(rng::AbstractRNG) = reinterpret(UID16, rand(rng, UInt128))
+UID24(rng::AbstractRNG) = reinterpret(UID24, (rand(rng, UInt64), rand(rng, UInt64), rand(rng, UInt64)))
+UID32(rng::AbstractRNG) = reinterpret(UID32, (rand(rng, UInt128), rand(rng, UInt128)))
+UID64(rng::AbstractRNG) = reinterpret(UID64, (rand(rng, UInt128), rand(rng, UInt128), rand(rng, UInt128), rand(rng, UInt128)))
+
+UID2() = UID2(Random.default_rng())
+UID4() = UID4(Random.default_rng())
+UID8() = UID8(Random.default_rng())
+UID16() = UID16(Random.default_rng())
+UID24() = UID24(Random.default_rng())
+UID32() = UID32(Random.default_rng())
+UID64() = UID64(Random.default_rng())
 
 # Convert from integers
 UID2(x::UInt16) = reinterpret(UID2, x)
