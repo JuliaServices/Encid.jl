@@ -1,131 +1,76 @@
-# Simple Base58 implementation (GMP-free, trim-safe)
 module Base58
 
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-const _ALPHABET_BYTES = codeunits(ALPHABET)
-const INDEXES = Dict{Char, Int}()
-const _DECODE_TABLE = let tbl = fill(Int8(-1), 128)
+const _DECODE_TABLE = let table = fill(Int8(-1), 128)
     for (i, c) in enumerate(ALPHABET)
-        INDEXES[c] = i - 1
-        tbl[Int(UInt8(c)) + 1] = Int8(i - 1)
+        table[Int(c) + 1] = Int8(i - 1)
     end
-    Tuple(tbl)
+    Tuple(table)
+end
+
+# The conversion buffer starts with the leading zero bytes, followed by
+# least-significant digits first. Each step consumes one input digit.
+@inline function _append_digit!(digits::Vector{UInt8}, start::Int, digit::Int,
+                                from_base::Int, to_base::Int)
+    carry = digit
+    @inbounds for j in start:length(digits)
+        carry, remainder = divrem(from_base * Int(digits[j]) + carry, to_base)
+        digits[j] = UInt8(remainder)
+    end
+    while carry != 0
+        carry, remainder = divrem(carry, to_base)
+        push!(digits, UInt8(remainder))
+    end
 end
 
 function encode(input::AbstractVector{UInt8})::String
-    n = length(input)
-    n == 0 && return ""
-
-    # Count leading zeroes
-    zero_count = 0
-    @inbounds while zero_count < n && input[zero_count + 1] == 0x00
-        zero_count += 1
+    leading = 0
+    for byte in input
+        iszero(byte) || break
+        leading += 1
     end
-
-    if zero_count == n
-        # explicit byte fill, not "1"^n: repeat(::String, ::Int) doesn't resolve
-        # under `juliac --trim`
-        return String(fill(UInt8('1'), zero_count))
-    end
-
-    rem_len = n - zero_count
-    if rem_len <= 16
-        # Fast path for up to 128 bits (UID2, UID4, UID8, UID16): pure UInt128
-        # division avoids BigInt/GMP and allocates only the output buffer.
-        val = UInt128(0)
-        @inbounds for i in (zero_count + 1):n
-            val = (val << 8) | UInt128(input[i])
+    remaining = length(input) - leading
+    out = fill(UInt8('1'), leading)
+    remaining == 0 && return String(out)
+    # Two bytes need at most three digits. This is only a capacity hint.
+    sizehint!(out, leading + remaining + cld(remaining, 2))
+    first_byte = firstindex(input) + leading
+    if remaining <= sizeof(UInt128)
+        value = UInt128(0)
+        for i in first_byte:lastindex(input)
+            value = (value << 8) | input[i]
         end
-        # 58^22 > 2^128, so at most 22 Base58 digits are needed.
-        buf = Vector{UInt8}(undef, 22)
-        used = 0
-        @inbounds while val > 0
-            val, rem = divrem(val, UInt128(58))
-            used += 1
-            buf[used] = _ALPHABET_BYTES[Int(rem) + 1]
+        while !iszero(value)
+            value, digit = divrem(value, UInt128(58))
+            push!(out, codeunit(ALPHABET, Int(digit) + 1))
         end
-        out = Vector{UInt8}(undef, zero_count + used)
-        @inbounds for i in 1:zero_count
-            out[i] = UInt8('1')
+    else
+        for i in first_byte:lastindex(input)
+            _append_digit!(out, leading + 1, Int(input[i]), 256, 58)
         end
-        @inbounds for i in 1:used
-            out[zero_count + i] = buf[used - i + 1]
+        for j in (leading + 1):length(out)
+            out[j] = codeunit(ALPHABET, Int(out[j]) + 1)
         end
-        return String(out)
     end
-
-    # Arbitrary-length base-256 to base-58 conversion without BigInt/GMP.
-    # log(256) / log(58) ≈ 1.3657 < 1.38.
-    digits = zeros(UInt8, (rem_len * 138) ÷ 100 + 2)
-    used = 0
-    @inbounds for i in (zero_count + 1):n
-        carry = UInt32(input[i])
-        j = 1
-        while j <= used || carry != 0
-            val = UInt32(digits[j]) * UInt32(256) + carry
-            digits[j] = UInt8(val % UInt32(58))
-            carry = val ÷ UInt32(58)
-            j += 1
-        end
-        used = j - 1
-    end
-
-    out = Vector{UInt8}(undef, zero_count + used)
-    @inbounds for i in 1:zero_count
-        out[i] = UInt8('1')
-    end
-    @inbounds for i in 1:used
-        out[zero_count + i] = _ALPHABET_BYTES[Int(digits[used - i + 1]) + 1]
-    end
+    reverse!(out, leading + 1)
     return String(out)
 end
 
 function decode(input::AbstractString)::Vector{UInt8}
-    isempty(input) && return UInt8[]
-
-    # Arbitrary-length base-58 to base-256 conversion without BigInt/GMP.
-    # log(58) / log(256) ≈ 0.7322 < 0.733.
-    zero_count = 0
-    leading = true
-    bytes = zeros(UInt8, (ncodeunits(input) * 733) ÷ 1000 + 2)
-    used = 0
-
+    bytes = sizehint!(UInt8[], ncodeunits(input))
+    leading = 0
     for c in input
-        cu = UInt32(c)
-        digit = cu < UInt32(128) ? Int(_DECODE_TABLE[Int(cu) + 1]) : -1
-        if digit < 0
-            throw(ArgumentError("Invalid Base58 character: $c"))
+        digit = isascii(c) ? Int(_DECODE_TABLE[Int(c) + 1]) : -1
+        digit >= 0 || throw(ArgumentError("Invalid Base58 character: $c"))
+        if digit == 0 && length(bytes) == leading
+            push!(bytes, 0x00)
+            leading += 1
+        else
+            _append_digit!(bytes, leading + 1, digit, 58, 256)
         end
-        if leading
-            if digit == 0
-                zero_count += 1
-                continue
-            end
-            leading = false
-        end
-        carry = UInt32(digit)
-        j = 1
-        @inbounds while j <= used || carry != 0
-            val = UInt32(bytes[j]) * UInt32(58) + carry
-            bytes[j] = UInt8(val & UInt32(0xff))
-            carry = val >> 8
-            j += 1
-        end
-        used = j - 1
     end
-
-    if used == 0
-        return zeros(UInt8, zero_count)
-    end
-
-    out = Vector{UInt8}(undef, zero_count + used)
-    @inbounds for i in 1:zero_count
-        out[i] = 0x00
-    end
-    @inbounds for i in 1:used
-        out[zero_count + i] = bytes[used - i + 1]
-    end
-    return out
+    reverse!(bytes, leading + 1)
+    return bytes
 end
 
 end # module

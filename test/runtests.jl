@@ -388,6 +388,9 @@ end
             @test Encid.Base58.decode(encoded) == sample
         end
     end
+    @test Encid.Base58.encode(@view UInt8[3, 0, 7, 1][2:2:4]) == "12"
+    @test Encid.Base58.decode(SubString("X112Y", 2, 4)) == UInt8[0, 0, 1]
+    @test_throws ArgumentError Encid.Base58.decode(String(UInt8[0xff]))
     @test_throws ArgumentError Encid.Base58.decode("11!abc")
     @test_throws ArgumentError Encid.Base58.decode("11é")
     @test_throws ArgumentError Encid.Base58.decode("0OIl")

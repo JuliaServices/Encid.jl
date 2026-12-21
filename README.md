@@ -85,6 +85,8 @@ Identifiers are opaque values, not numbers: they support `==`, `isless`/`sort`,
   (`UID(s; uid_type=...)`) when you need to decode. The fast path (and the constructor
   surface generally) is kept compatible with `juliac --trim=safe` static compilation,
   which the test suite verifies.
-- Random bits come from Julia's default random number generator, which is **not** a
+- Each primitive type accepts a random number generator. For example,
+  `UID16(rng)` draws from the supplied `Random.AbstractRNG`.
+- The no-argument constructors use Julia's default generator, which is **not** a
   cryptographically secure source: don't treat these identifiers as unguessable
   secrets or capability tokens.

@@ -5,8 +5,7 @@
 using Encid
 using Random
 
-# base58 leading-zero padding (the repeat(::String, n) fix): leading zero bytes
-# must become leading '1's, and the round trip must be exact
+# Each leading zero byte must become a leading '1'.
 function _assert_base58()::Nothing
     Encid.Base58.encode(UInt8[0x00, 0x00, 0x01]) == "112" || error("base58 leading zeros")
     Encid.Base58.encode(UInt8[0x00, 0x00, 0x00]) == "111" || error("base58 all zeros")
